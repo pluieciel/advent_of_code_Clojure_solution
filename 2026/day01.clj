@@ -2,19 +2,20 @@
 (ns day01
   (:require [clojure.string :as str]))
 
-(def data (slurp "2026/in01"))
+(defn parse [path]
+  (->> (slurp path) str/split-lines (map parse-long)))
 
-(defn cal [order]
-  (->> data
-       str/split-lines
-       (map read-string)
-       frequencies
-       (sort-by #(order (second %)))
+(def ids (parse "2026/in01"))
+
+(defn solve [cmp]
+  (->> (frequencies ids)
+       (sort-by val cmp)
        (take 3)
-       (reduce #(* %1 (first %2)) 1)))
+       (map key)
+       (apply *)))
 
 ;; part1
-(cal -)
+(solve >)
 
 ;; part2
-(cal +)
+(solve <)
