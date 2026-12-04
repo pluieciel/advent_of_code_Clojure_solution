@@ -4,13 +4,19 @@
 
 (def barcodes (->> (slurp "2026/in04") str/split-lines))
 
+(defn fits? [barcode l]
+  (reduce (fn [seen [i c]]
+            (let [k (mod i l)
+                  prev (seen k)]
+              (cond (= c \?)    seen
+                    (nil? prev) (assoc seen k c)
+                    (= prev c)  seen
+                    :else       (reduced false))))
+          {}
+          (map-indexed vector barcode)))
+
 (defn solve [barcode]
-  (loop [l 1]
-    (let [groups (partition l l (repeat \?) barcode)
-          pos-groups (apply map vector groups)]
-      (if (every? #(<= (count (disj (set %) \?)) 1) pos-groups)
-        l
-        (recur (inc l))))))
+  (first (filter #(fits? barcode %) (iterate inc 1))))
 
 ;; part1
 (transduce (map solve) + barcodes)
