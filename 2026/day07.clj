@@ -26,6 +26,7 @@
 
 ;; part2
 ;; Every line is a linear constraint; Z3 solves them all at once (midpoints treated as exact).
+;; Without Z3, manual Gaussian elimination per axis with exact ratios works too.
 (import '[com.microsoft.z3 Context Expr Status])
 
 (def ctx (Context.))
