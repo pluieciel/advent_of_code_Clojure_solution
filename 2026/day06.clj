@@ -40,7 +40,7 @@
 ;; An edge node has one placed neighbor and extends along that axis.
 ;; An interior node's placed neighbors are at (x-1, y) and (x, y-1),
 ;; so the max of each coordinate gives (x, y).
-(defn bfs-step2 [done frontier]
+(defn bfs-dp-step [done frontier]
   (if (empty? frontier)
     done
     (recur (into done
@@ -74,7 +74,7 @@
 (let [[a bc] (first corners)
       [b c] (seq bc)
       done {a [0 0] b [0 1] c [1 0]}
-      coords (bfs-step2 done (nxt-nbs [b c] done))
+      coords (bfs-dp-step done (nxt-nbs [b c] done))
       olds (map coords ["1" "2" "3"])
       news [[47 30] [29 59] [56 35]]
       transform (find-transform olds news)]
