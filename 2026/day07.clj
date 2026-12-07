@@ -8,81 +8,48 @@
 
 ;; part1
 ;; Each light is a delay that forces its dependencies, so they resolve in order on demand.
-(def ops {"+" + "-" -})
-
 (def delay-dict
   (reduce (fn [dict condition]
-            (condp re-find condition
-              #"at"      (let [[node x y] (re-seq #"[A-Z]+|\d+" condition)]
-                           (assoc dict node (delay [(parse-long x) (parse-long y)])))
-              #"from"    (let [[node sx dx sy dy from] (re-seq #"[A-Z]+|[+-]|\d+" condition)
-                               [opx opy] (map ops [sx sy])
-                               [dx dy]   (map parse-long [dx dy])]
-                           (assoc dict node
-                                  (delay (let [[fx fy] @(delay-dict from)]
-                                           [(opx fx dx) (opy fy dy)]))))
-              #"between" (let [[node a b] (re-seq #"[A-Z]+" condition)]
-                           (assoc dict node
-                                  (delay (let [[xa ya] @(delay-dict a)
-                                               [xb yb] @(delay-dict b)]
-                                           [(quot (+ xa xb) 2) (quot (+ ya yb) 2)]))))))
+            (let [[node & args] (re-seq #"[A-Z]+|[+-]?\d+" condition)]
+              (assoc dict node
+                     (condp re-find condition
+                       #"at"      (delay (mapv parse-long args))
+                       #"from"    (let [[dx dy from] args
+                                        d (map parse-long [dx dy])]
+                                    (delay (mapv + @(delay-dict from) d)))
+                       #"between" (let [[a b] args]
+                                    (delay (mapv #(quot (+ %1 %2) 2) @(delay-dict a) @(delay-dict b))))))))
           {}
           conditions))
 
 @(delay-dict "SHOVEL")
 
 ;; part2
-;; Gaussian elimination per axis with exact ratios; an equation [row c] means sum(coef * var) = c.
-;; Midpoints are treated as exact (a + b = 2m).
-(defn clean [row]
-  (into {} (remove (comp zero? val) row)))
+;; Every line is a linear constraint; Z3 solves them all at once (midpoints treated as exact).
+(import '[com.microsoft.z3 Context Expr Status])
 
-(defn equations
-  "[x-eq y-eq] for one line."
-  [condition]
-  (condp re-find condition
-    #"at"      (let [[node x y] (re-seq #"[A-Z]+|\d+" condition)]
-                 [[{node 1} (parse-long x)]
-                  [{node 1} (parse-long y)]])
-    #"from"    (let [[node sx dx sy dy from] (re-seq #"[A-Z]+|[+-]|\d+" condition)
-                     row (clean (merge-with + {node 1} {from -1}))]
-                 [[row ((ops sx) (parse-long dx))]
-                  [row ((ops sy) (parse-long dy))]])
-    #"between" (let [[node a b] (re-seq #"[A-Z]+" condition)
-                     row (clean (merge-with + {a 1} {b 1} {node -2}))]
-                 [[row 0] [row 0]])))
+(def ctx (Context.))
+(defn pos [node] [(.mkRealConst ctx (str node "_x")) (.mkRealConst ctx (str node "_y"))])
+(defn lit [x] (.mkReal ctx (long x)))
+(defn sum [& xs] (.mkAdd ctx (into-array Expr xs)))
+(defn eq [a b] (.mkEq ctx a b))
 
-(defn eliminate
-  "Removes v from eq using v's pivot p."
-  [[row c :as eq] v [prow pc]]
-  (let [k (get row v 0)]
-    (if (zero? k)
-      eq
-      [(clean (merge-with + row (update-vals prow #(* (- k) %))))
-       (- c (* k pc))])))
+(defn constraints [condition]
+  (let [t (re-seq #"[A-Z]+|[+-]?\d+" condition)]
+    (condp re-find condition
+      #"at"      (let [[node x y] t]
+                   (map eq (pos node) (map (comp lit parse-long) [x y])))
+      #"from"    (let [[node dx dy from] t]
+                   (map #(eq %1 (sum %2 (lit (parse-long %3)))) (pos node) (pos from) [dx dy]))
+      #"between" (let [[node a b] t]
+                   (map #(eq (sum %1 %1) (sum %2 %3)) (pos node) (pos a) (pos b))))))
 
-(defn add-equation
-  "Reduces eq by the pivots; any var left becomes a new pivot."
-  [pivots eq]
-  (let [[row c] (reduce (fn [eq v] (if-let [p (pivots v)] (eliminate eq v p) eq))
-                        eq
-                        (keys (first eq)))]
-    (if (empty? row)
-      pivots                                   ; redundant
-      (let [[v k] (first row)
-            p [(update-vals row #(/ % k)) (/ c k)]]
-        (-> (update-vals pivots #(eliminate % v p))
-            (assoc v p))))))
-
-(defn solve-axis
-  "Values of the fully determined vars."
-  [eqs]
-  (into {}
-        (for [[v [row c]] (reduce add-equation {} eqs)
-              :when (= 1 (count row))]
-          [v c])))
-
-(let [eqs (map equations conditions)
-      xs (solve-axis (map first eqs))
-      ys (solve-axis (map second eqs))]
-  (mapv long [(xs "X") (ys "X")]))
+(let [s (.mkSolver ctx)
+      _ (.add s (into-array Expr (mapcat constraints conditions)))
+      _ (.check s)
+      xy (pos "X")
+      vals (map #(.eval (.getModel s) % false) xy)]
+  ;; X is only determined if no other solution moves it.
+  (.add s (into-array Expr [(.mkOr ctx (into-array Expr (map #(.mkNot ctx (eq %1 %2)) xy vals)))]))
+  {:x (mapv #(Math/round (double (/ (bigint (.getBigIntNumerator %)) (bigint (.getBigIntDenominator %))))) vals)
+   :unique (= Status/UNSATISFIABLE (.check s))})

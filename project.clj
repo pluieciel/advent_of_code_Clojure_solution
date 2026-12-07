@@ -8,5 +8,6 @@
                  ;[org.ojalgo/ojalgo "53.0.0"]
                  ;[org.clojure/data.finger-tree "0.1.0"]
                  [net.mikera/core.matrix "0.62.0"]
+                 [tools.aqua/z3-turnkey "4.14.0"]
                  ]
   :jvm-opts ["-Xss1000000k"])
