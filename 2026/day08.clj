@@ -2,12 +2,12 @@
 (ns day08
   (:require [clojure.string :as str]))
 
-(let [[s init len] (->> (slurp "2026/in08")
+(let [[seed start len] (->> (slurp "2026/in08")
                         str/split-lines
                         (map #(-> % (str/split #": ") second)))]
-  (def s s)
-  (def seed-len (count s))
-  (def start (parse-long init))
+  (def seed seed)
+  (def seed-len (count seed))
+  (def start (parse-long start))
   (def len (parse-long len)))
 
 (defn sum "n(n+1)/2" [n] (quot (* n (inc n)) 2))
@@ -17,13 +17,13 @@
 
 (defn pos->char [n]
   (if (<= n seed-len)
-    (nth s (dec n))
+    (nth seed (dec n))
     (let [t (- n seed-len)
           g (group-of t)]
       (recur (- (* 2 g) (- t (sum (dec g))))))))
 
-(defn solve [s len]
-  (->> (range s (+ s len))
+(defn solve [start len]
+  (->> (range start (+ start len))
        (map pos->char)
        (apply str)))
 
